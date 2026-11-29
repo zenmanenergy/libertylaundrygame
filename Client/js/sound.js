@@ -21,7 +21,7 @@
 		master.gain.value = 0.35;
 		master.connect(ac.destination);
 		NAMES.forEach(function (n) {
-			fetch('assets/sounds/' + n + '.mp3').then(function (r) {
+			fetch('assets/sounds/' + n + '.mp3' + (window.BUILD ? '?v=' + window.BUILD : '')).then(function (r) {
 				if (!r.ok) throw new Error('none');
 				return r.arrayBuffer();
 			}).then(function (buf) {

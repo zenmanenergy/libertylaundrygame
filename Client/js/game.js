@@ -660,12 +660,46 @@
 		};
 	}
 
+	// How much closer the score leader looks to the enemies. 0.65 means an
+	// enemy treats the leader as if they were 35% closer than they really are,
+	// so it goes after the leader a bit more often, but a player standing
+	// right next to it still gets chased.
+	const LEADER_PULL = 0.65;
+
+	// the alive player with the highest score, or null if nobody is ahead
+	function scoreLeader() {
+		let leader = null;
+		let tie = false;
+		G.players.forEach(function (p) {
+			if (!p || p.state !== 'alive') return;
+			if (!leader || p.score > leader.score) {
+				leader = p;
+				tie = false;
+			} else if (p.score === leader.score) {
+				tie = true;
+			}
+		});
+		return leader && !tie && leader.score > 0 ? leader : null;
+	}
+
+	// Enemies get 4% faster each level: level 1 normal, level 10 about 36%
+	// faster. After level 10 the levels repeat, and the speed keeps going up
+	// until it tops out at 50% faster.
+	const SPEED_PER_LEVEL = 0.04;
+	const SPEED_MAX = 1.5;
+	function levelSpeed() {
+		return Math.min(SPEED_MAX, 1 + SPEED_PER_LEVEL * (G.levelNum - 1));
+	}
+	SU.levelSpeed = levelSpeed;
+
 	function nearestPlayer(e) {
 		let best = null;
 		let bd = Infinity;
+		const leader = scoreLeader();
 		G.players.forEach(function (p) {
 			if (!p || p.state !== 'alive') return;
-			const d = Math.abs(p.x - e.x) + Math.abs(p.y - e.y) * 1.5;
+			let d = Math.abs(p.x - e.x) + Math.abs(p.y - e.y) * 1.5;
+			if (p === leader) d *= LEADER_PULL;
 			if (d < bd) {
 				bd = d;
 				best = p;
@@ -673,6 +707,8 @@
 		});
 		return best;
 	}
+
+	SU.nearestPlayer = nearestPlayer;
 
 	function platformAbove(e) {
 		const c = Math.floor((e.x + e.w / 2) / T);
@@ -715,7 +751,7 @@
 			return;
 		}
 		if (G.hurry) e.angry = true;
-		const speed = e.angry ? E_SPEED_ANGRY : E_SPEED;
+		const speed = (e.angry ? E_SPEED_ANGRY : E_SPEED) * levelSpeed();
 		const target = nearestPlayer(e);
 		e.think -= dt;
 		e.jumpCool -= dt;
@@ -1056,9 +1092,19 @@
 		return out;
 	}
 
-	const arrowKeys = { l: 0, r: 0, d: 0, owner: '' };
+	// Fire TV (and some other TVs) turn the controller's stick and D-pad into
+	// arrow keys and the A button into Enter, and never tell the game which
+	// controller they came from. They go to the controller used most recently.
+	const arrowKeys = { l: 0, r: 0, d: 0, j: 0, owner: '' };
+	function isAKey(e) {
+		return e.key === 'Enter' || e.key === 'Select' || e.key === 'GamepadA' || e.keyCode === 13 || e.keyCode === 23;
+	}
 	function arrowKey(e, down) {
 		if (devKeys) return;
+		if (isAKey(e)) {
+			arrowKeys.j = down;
+			return;
+		}
 		if (e.key === 'ArrowLeft') arrowKeys.l = down;
 		else if (e.key === 'ArrowRight') arrowKeys.r = down;
 		else if (e.key === 'ArrowDown') arrowKeys.d = down;
@@ -1094,10 +1140,18 @@
 				inp.l = inp.l || arrowKeys.l;
 				inp.r = inp.r || arrowKeys.r;
 				inp.d = inp.d || arrowKeys.d;
+				inp.j = inp.j || arrowKeys.j;
 			}
 			const start = gpPressed(gp, 9);
-			const any = inp.l || inp.r || inp.d || inp.j || inp.f || start;
-			if (any || !arrowKeys.owner) arrowKeys.owner = id;
+			// any button at all joins, even ones the game doesn't use, in case
+			// this controller numbers its buttons differently
+			let anyButton = false;
+			for (let b = 0; b < gp.buttons.length; b++) {
+				if (gpPressed(gp, b)) anyButton = true;
+			}
+			const any = inp.l || inp.r || inp.d || inp.j || inp.f || start || anyButton;
+			const ownActivity = dir.l || dir.r || dir.d || anyButton;
+			if (ownActivity || !arrowKeys.owner || !gpState[arrowKeys.owner]) arrowKeys.owner = id;
 			const inGame = gpInGame(id);
 			if (!inGame) {
 				st.joined = false;
@@ -1653,6 +1707,8 @@
 		ctx.fillRect(0, 0, W, H);
 		drawBrand(W / 2, 70, 56);
 		outlineText('Trap the lint bunnies in soap bubbles, then pop them!', W / 2, 115, 18, '#fff');
+		// which version is running, to check that a deploy reached this TV
+		outlineText('build ' + (window.BUILD || 'dev'), W - 10, H - 12, 11, '#6a8', 'right');
 
 		const qx = 150;
 		const qy = 160;
@@ -1830,6 +1886,7 @@
 		arrowKeys.l = 0;
 		arrowKeys.r = 0;
 		arrowKeys.d = 0;
+		arrowKeys.j = 0;
 	});
 	window.addEventListener('pointerdown', function () {
 		SU.audioStart();

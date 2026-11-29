@@ -104,6 +104,7 @@
 	<div id="keys">none yet</div>
 </div>
 <p id="support" class="note"></p>
+<p class="note">Build <span id="build"></span></p>
 
 <script>
 	(function () {
@@ -203,6 +204,7 @@
 		window.addEventListener('keydown', function (e) { logKey(e, 'down'); });
 		window.addEventListener('keyup', function (e) { logKey(e, 'up'); });
 
+		document.getElementById('build').textContent = window.BUILD || 'dev';
 		requestAnimationFrame(render);
 	})();
 </script>

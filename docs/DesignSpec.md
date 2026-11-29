@@ -84,6 +84,10 @@ Directions are read four ways, because browsers report sticks differently by con
 - D-pad as buttons 13, 14, 15 (standard layout).
 - D-pad as a hat switch: any axis that rests above 1.05 (about 3.29) is decoded into 8 directions, index = round((v + 1) / (2 / 7)), 0 up clockwise to 7 up-left.
 - Arrow keys: some TVs (Fire TV) turn the stick into arrow key presses. Left, Right and Down arrows feed the controller used most recently (ignored when ?keys=1 is on).
+- A as Enter: Fire TV can also turn A into Enter (keyCode 13 or 23). It joins or jumps for the controller used most recently, and in the lobby it starts the game once someone has joined. The TV cannot tell which controller a key came from, so a second controller should join with B.
+- Any button joins, even buttons the game does not use, in case a controller numbers its buttons differently.
+
+Fire TV: the Silk browser takes over the stick (moves its own pointer) and A (clicks), and a page cannot turn that off. Run the game in Amazon's Web App Tester app instead; its WebView passes controllers to the Gamepad API.
 
 controllers.html is a test page that shows each controller's name, layout, live axes, pressed buttons, what the game reads from it, and the last keys the page received.
 
@@ -107,3 +111,13 @@ Two places can play the same game: the main TV (the host) runs everything, and a
 - Server messages: a viewer connects to /ws?role=viewer&room=CODE and gets {t:'viewing', code, vid, host}. The host gets {t:'viewers', n} when the count changes, {t:'vin', vid, id, m} for controller input, and {t:'vleave', vid} when a viewer leaves. The host sends {t:'view', m: snapshot}, which the server passes to every viewer.
 - Delay for the second location: a press goes phone to server to main TV, and the result comes back main TV to server to second TV, plus the 0.11 s smoothing delay.
 - test/viewer.js runs a host, a second TV, a phone and a controller on the second TV.
+
+## Difficulty
+
+- Enemy speed: 4% faster per level (walking and angry). Level 10 is about 36% faster than level 1. Levels repeat after 10, and speed keeps rising to a cap of 50% faster. Tune with SPEED_PER_LEVEL and SPEED_MAX in game.js.
+- Enemy count: 5 on level 1 rising to 9 on level 10 (set by the e tiles in each level map).
+- Chasing the leader: when picking who to chase, enemies treat the player with the highest score as if they were 35% closer (LEADER_PULL 0.65). Ties or all-zero scores mean no leader. A player right next to an enemy still gets chased first.
+
+## Build number and caching
+
+The server makes a build number from its start time (deploy.sh restarts it). HTML pages are sent with no-store and every script, stylesheet, sprite and sound link gets ?v=BUILD added, so a plain refresh on a TV always loads the newest files. The build shows at the bottom right of the lobby, on controllers.html, and in /health.

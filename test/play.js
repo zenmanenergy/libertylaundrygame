@@ -256,6 +256,32 @@ function check(ok, what) { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (!ok
 	await tv.screenshot({ path: SHOTS + '/5b_after_ride.png' });
 	await tv.evaluate(() => { SU.G.enemies.forEach(e => { e.spawnT = 0; }); });
 
+	// enemies lean toward the score leader
+	const pull = await tv.evaluate(() => {
+		const G = SU.G, a = G.players[0], b = G.players[1];
+		const keep = [a.score, b.score, a.x, a.y, b.x, b.y];
+		const e = { x: 500, y: 300 };
+		a.y = 300; b.y = 300;
+		const pick = (ax, bx, as, bs) => { a.x = ax; b.x = bx; a.score = as; b.score = bs; return SU.nearestPlayer(e) === a ? 'a' : 'b'; };
+		const out = [
+			pick(420, 590, 0, 0),       // a is closer, same score: a
+			pick(420, 590, 0, 5000),    // a a bit closer, b leads: b
+			pick(470, 800, 0, 5000),    // a right next to it, b leads but far: a
+			pick(420, 590, 5000, 5000)  // tie: nearest, a
+		].join('');
+		[a.score, b.score, a.x, a.y, b.x, b.y] = keep;
+		return out;
+	});
+	check(pull === 'abaa', 'enemies chase the score leader a little more, but still go after a player next to them (' + pull + ')');
+
+	const sp = await tv.evaluate(() => {
+		const keep = SU.G.levelNum;
+		const out = [1, 2, 10, 30].map(n => { SU.G.levelNum = n; return SU.levelSpeed().toFixed(2); }).join(' ');
+		SU.G.levelNum = keep;
+		return out;
+	});
+	check(sp === '1.00 1.04 1.36 1.50', 'enemies get faster each level (' + sp + ')');
+
 	// pad gets score updates
 	const sc = await pads[0].textContent('#score');
 	check(/Score: [1-9]/.test(sc), 'phone shows score (' + sc + ')');

@@ -69,7 +69,7 @@
 			img.onerror = function () {
 				if (--left === 0) done();
 			};
-			img.src = SU.SPRITES[k].file;
+			img.src = SU.SPRITES[k].file + (window.BUILD ? '?v=' + window.BUILD : '');
 		});
 	};
 

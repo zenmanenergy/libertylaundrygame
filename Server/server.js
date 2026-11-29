@@ -35,12 +35,29 @@ const MIME = {
 
 // ---------- static files ----------
 
+// A build number that changes every time the server restarts (deploy.sh
+// restarts it). Every HTML page gets it added to its script and style links
+// (js/game.js?v=BUILD), so TVs and phones can never keep running old copies
+// from their cache. It also shows in the corner of the TV page.
+const BUILD = (function () {
+	const d = new Date();
+	const two = function (n) { return String(n).padStart(2, '0'); };
+	return d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + '-' + two(d.getHours()) + two(d.getMinutes());
+})();
+
+function stampHtml(html) {
+	return html
+		.replace(/(<script[^>]*\ssrc=")([^"?:]+\.js)(")/g, '$1$2?v=' + BUILD + '$3')
+		.replace(/(<link[^>]*\shref=")([^"?:]+\.css)(")/g, '$1$2?v=' + BUILD + '$3')
+		.replace('<head>', '<head>\n<script>window.BUILD = "' + BUILD + '";</script>');
+}
+
 const server = http.createServer(function (req, res) {
 	let urlPath = decodeURIComponent(req.url.split('?')[0]);
 	if (urlPath === '/' || urlPath === '') urlPath = '/index.html';
 	if (urlPath === '/health') {
 		res.writeHead(200, { 'Content-Type': 'text/plain' });
-		res.end('ok ' + rooms.size + ' rooms');
+		res.end('ok build ' + BUILD + ', ' + rooms.size + ' rooms');
 		return;
 	}
 	const filePath = path.resolve(CLIENT_DIR, '.' + urlPath);
@@ -55,8 +72,20 @@ const server = http.createServer(function (req, res) {
 			res.end('not found');
 			return;
 		}
+		const ext = path.extname(filePath).toLowerCase();
+		if (ext === '.html') {
+			// pages are never cached, so a refresh always picks up the newest build
+			res.writeHead(200, {
+				'Content-Type': MIME[ext],
+				'Cache-Control': 'no-store, must-revalidate',
+				'Pragma': 'no-cache',
+				'Expires': '0'
+			});
+			res.end(stampHtml(data.toString('utf8')));
+			return;
+		}
 		res.writeHead(200, {
-			'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+			'Content-Type': MIME[ext] || 'application/octet-stream',
 			'Cache-Control': 'no-cache'
 		});
 		res.end(data);

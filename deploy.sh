@@ -23,7 +23,7 @@ sleep 1
 echo "== Health check"
 if curl -fsS "http://127.0.0.1:$PORT/health"; then
 	echo
-	echo "Deployed. Hard refresh the TV page (Ctrl+F5)."
+	echo "Deployed. A normal refresh on the TV picks up this build (shown bottom right of the lobby)."
 else
 	echo "Health check failed. Logs: journalctl -u $SERVICE -n 50"
 	exit 1

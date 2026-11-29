@@ -164,6 +164,58 @@ function check(ok, msg) {
 	check(Math.abs(h3 - h2) < 2, 'an untouched hat switch and a resting trigger do not move the player');
 	await tv2.close();
 
+	// Fire TV style: A arrives as Enter, the stick as arrow keys, the controller itself reports nothing for them
+	const tv3 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	tv3.on('pageerror', e => errors.push(e.message));
+	await tv3.addInitScript(() => {
+		const buttons = [];
+		for (let i = 0; i < 17; i++) buttons.push({ pressed: false, value: 0 });
+		window.fakePad = { index: 0, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: buttons };
+		navigator.getGamepads = function () { return [window.fakePad, null, null, null]; };
+	});
+	await tv3.goto('http://localhost:' + PORT + '/');
+	await sleep(1000);
+	await tv3.keyboard.press('Enter');
+	await sleep(300);
+	const j3 = await tv3.evaluate(() => SU.G.mode + ' ' + SU.G.players.filter(p => p).length);
+	check(j3 === 'lobby 1', 'A arriving as an Enter key joins the controller (' + j3 + ')');
+	await tv3.keyboard.press('Enter');
+	await sleep(1800);
+	check(await tv3.evaluate(() => SU.G.mode) === 'play', 'pressing A (Enter) again starts the game');
+	await tv3.evaluate(() => { SU.G.players[0].inv = 99; });
+	const f0 = await tv3.evaluate(() => SU.G.players[0].x);
+	await tv3.keyboard.down('ArrowRight');
+	await sleep(400);
+	await tv3.keyboard.up('ArrowRight');
+	const f1 = await tv3.evaluate(() => SU.G.players[0].x);
+	check(f1 > f0 + 30, 'the stick as arrow keys moves the player (' + Math.round(f0) + ' -> ' + Math.round(f1) + ')');
+	await sleep(1200);
+	const ey0 = await tv3.evaluate(() => SU.G.players[0].y);
+	await tv3.keyboard.down('Enter');
+	await sleep(250);
+	const ey1 = await tv3.evaluate(() => SU.G.players[0].y);
+	await tv3.keyboard.up('Enter');
+	check(ey1 < ey0 - 20, "A as Enter jumps in the game (" + Math.round(ey0) + " -> " + Math.round(ey1) + ")");
+	await tv3.close();
+
+	// a button the game doesn't use (LB) still joins
+	const tv4 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	tv4.on('pageerror', e => errors.push(e.message));
+	await tv4.addInitScript(() => {
+		const buttons = [];
+		for (let i = 0; i < 17; i++) buttons.push({ pressed: false, value: 0 });
+		window.fakePad = { index: 0, id: 'Odd Pad', connected: true, mapping: '', axes: [0, 0], buttons: buttons };
+		navigator.getGamepads = function () { return [window.fakePad, null, null, null]; };
+	});
+	await tv4.goto('http://localhost:' + PORT + '/');
+	await sleep(1000);
+	await tv4.evaluate(() => { fakePad.buttons[4].pressed = true; });
+	await sleep(200);
+	await tv4.evaluate(() => { fakePad.buttons[4].pressed = false; });
+	await sleep(200);
+	check(await tv4.evaluate(() => SU.G.players.filter(p => p).length) === 1, 'any button joins, even one the game does not use');
+	await tv4.close();
+
 	// the controller test page
 	const ct = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 	ct.on('pageerror', e => errors.push('controllers.html: ' + e.message));
