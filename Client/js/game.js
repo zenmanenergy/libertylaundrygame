@@ -1022,6 +1022,50 @@
 		else if (G.mode === 'lobby') startGame();
 	}
 
+	// Which way a controller is pushed. Browsers report sticks and D-pads in
+	// different ways depending on the controller, the browser and the device:
+	//   - the left stick on axes 0 and 1 (the standard layout)
+	//   - the D-pad as buttons 12 to 15 (the standard layout)
+	//   - the D-pad as a "hat switch": one axis that sits at about 3.3 when
+	//     untouched and steps between -1 and 1 for the 8 directions
+	//   - the stick turned into arrow key presses (handled with arrowKeys below)
+	function gpDirections(gp, st) {
+		const out = { l: 0, r: 0, d: 0 };
+		const ax = gp.axes[0] || 0;
+		const ay = gp.axes[1] || 0;
+		// an axis that rests near -1 or 1 is a trigger, not a stick
+		const stickOk = Math.abs(st.rest[0] || 0) < 0.6 && Math.abs(st.rest[1] || 0) < 0.6;
+		if (stickOk) {
+			if (ax < -0.4) out.l = 1;
+			if (ax > 0.4) out.r = 1;
+			if (ay > 0.55) out.d = 1;
+		}
+		if (gpPressed(gp, 14)) out.l = 1;
+		if (gpPressed(gp, 15)) out.r = 1;
+		if (gpPressed(gp, 13)) out.d = 1;
+		for (let i = 0; i < gp.axes.length; i++) {
+			if (!(Math.abs(st.rest[i] || 0) > 1.05)) continue;
+			const v = gp.axes[i];
+			if (v < -1.05 || v > 1.05) continue;
+			// 0 up, 1 up-right, 2 right, 3 down-right, 4 down, 5 down-left, 6 left, 7 up-left
+			const k = Math.round((v + 1) / (2 / 7));
+			if (k >= 1 && k <= 3) out.r = 1;
+			if (k >= 3 && k <= 5) out.d = 1;
+			if (k >= 5 && k <= 7) out.l = 1;
+		}
+		return out;
+	}
+
+	const arrowKeys = { l: 0, r: 0, d: 0, owner: '' };
+	function arrowKey(e, down) {
+		if (devKeys) return;
+		if (e.key === 'ArrowLeft') arrowKeys.l = down;
+		else if (e.key === 'ArrowRight') arrowKeys.r = down;
+		else if (e.key === 'ArrowDown') arrowKeys.d = down;
+		else return;
+		e.preventDefault();
+	}
+
 	function pollGamepads() {
 		if (!navigator.getGamepads) return;
 		const pads = navigator.getGamepads();
@@ -1031,22 +1075,29 @@
 			if (!gp || !gp.connected) continue;
 			const id = GP_PREFIX + gp.index;
 			seen[id] = true;
-			const ax = gp.axes[0] || 0;
-			const ay = gp.axes[1] || 0;
+			let st = gpState[id];
+			if (!st) {
+				// remember where every axis sits untouched, to spot hat switches and triggers
+				st = gpState[id] = { joined: false, holdOff: false, key: '', start: false, asked: 0, rest: gp.axes.slice() };
+			}
+			const dir = gpDirections(gp, st);
 			const inp = {
 				t: 'i',
-				l: ax < -0.5 || gpPressed(gp, 14) ? 1 : 0,
-				r: ax > 0.5 || gpPressed(gp, 15) ? 1 : 0,
-				d: ay > 0.6 || gpPressed(gp, 13) ? 1 : 0,
+				l: dir.l,
+				r: dir.r,
+				d: dir.d,
 				j: gpPressed(gp, 0) || gpPressed(gp, 3) ? 1 : 0,
 				f: gpPressed(gp, 1) || gpPressed(gp, 2) || gpPressed(gp, 5) || gpPressed(gp, 7) ? 1 : 0
 			};
+			// arrow keys (some TVs turn the stick into arrow keys) go to the controller used last
+			if (arrowKeys.owner === id) {
+				inp.l = inp.l || arrowKeys.l;
+				inp.r = inp.r || arrowKeys.r;
+				inp.d = inp.d || arrowKeys.d;
+			}
 			const start = gpPressed(gp, 9);
 			const any = inp.l || inp.r || inp.d || inp.j || inp.f || start;
-			let st = gpState[id];
-			if (!st) {
-				st = gpState[id] = { joined: false, holdOff: false, key: '', start: false, asked: 0 };
-			}
+			if (any || !arrowKeys.owner) arrowKeys.owner = id;
 			const inGame = gpInGame(id);
 			if (!inGame) {
 				st.joined = false;
@@ -1768,8 +1819,18 @@
 		if (e.key === 'Enter') unlock();
 		if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFullscreen();
 		devKey(e, 1);
+		arrowKey(e, 1);
 	});
-	window.addEventListener('keyup', function (e) { devKey(e, 0); });
+	window.addEventListener('keyup', function (e) {
+		devKey(e, 0);
+		arrowKey(e, 0);
+	});
+	// arrow keys can get stuck "down" if the page loses focus mid-press
+	window.addEventListener('blur', function () {
+		arrowKeys.l = 0;
+		arrowKeys.r = 0;
+		arrowKeys.d = 0;
+	});
 	window.addEventListener('pointerdown', function () {
 		SU.audioStart();
 		if (!triedFullscreen) {

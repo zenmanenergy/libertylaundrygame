@@ -114,6 +114,73 @@ function check(ok, msg) {
 	check(s === '1 true', 'turning it back on returns to the same player (' + s + ')');
 
 	await tv.screenshot({ path: SHOTS + '/gp_play.png' });
+
+	// the stick turned into arrow keys (some TVs do this): moves the controller's player
+	await sleep(1500);
+	await tv.evaluate(() => { SU.G.players[0].inv = 99; });
+	const k0 = await tv.evaluate(() => SU.G.players[0].x);
+	await tv.keyboard.down('ArrowRight');
+	await sleep(400);
+	await tv.keyboard.up('ArrowRight');
+	const k1 = await tv.evaluate(() => SU.G.players[0].x);
+	check(k1 > k0 + 30, 'arrow keys move the controller\'s player (' + Math.round(k0) + ' -> ' + Math.round(k1) + ')');
+	await sleep(300);
+	const k2 = await tv.evaluate(() => SU.G.players[0].x);
+	await sleep(300);
+	const k3 = await tv.evaluate(() => SU.G.players[0].x);
+	check(Math.abs(k3 - k2) < 2, 'letting go of the arrow key stops the player');
+
+	// a controller with no standard layout and its D-pad on a hat switch axis
+	const tv2 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	tv2.on('pageerror', e => errors.push(e.message));
+	await tv2.addInitScript(() => {
+		const buttons = [];
+		for (let i = 0; i < 12; i++) buttons.push({ pressed: false, value: 0 });
+		// axes 0-3 sticks, axis 4 a trigger resting at -1, axis 9 a hat switch (3.29 = untouched)
+		window.fakePad = { index: 0, id: 'Generic USB Joystick', connected: true, mapping: '', axes: [0, 0, 0, 0, -1, 0, 0, 0, 0, 3.2857], buttons: buttons };
+		navigator.getGamepads = function () { return [window.fakePad, null, null, null]; };
+		window.press = function (i, down) { buttons[i].pressed = down; buttons[i].value = down ? 1 : 0; };
+	});
+	await tv2.goto('http://localhost:' + PORT + '/');
+	await sleep(1000);
+	await tv2.evaluate(() => press(0, true));
+	await sleep(150);
+	await tv2.evaluate(() => press(0, false));
+	await sleep(150);
+	await tv2.keyboard.press('Enter');
+	await sleep(1800);
+	check(await tv2.evaluate(() => SU.G.mode + ' ' + SU.G.players[0].state) === 'play alive', 'a non-standard controller joins and plays');
+	await tv2.evaluate(() => { SU.G.players[0].inv = 99; });
+	const h0 = await tv2.evaluate(() => SU.G.players[0].x);
+	await tv2.evaluate(() => { fakePad.axes[9] = 0.7143; });
+	await sleep(400);
+	await tv2.evaluate(() => { fakePad.axes[9] = 3.2857; });
+	const h1 = await tv2.evaluate(() => SU.G.players[0].x);
+	check(h1 < h0 - 30, 'a hat switch D-pad moves left (' + Math.round(h0) + ' -> ' + Math.round(h1) + ')');
+	await sleep(200);
+	const h2 = await tv2.evaluate(() => SU.G.players[0].x);
+	await sleep(300);
+	const h3 = await tv2.evaluate(() => SU.G.players[0].x);
+	check(Math.abs(h3 - h2) < 2, 'an untouched hat switch and a resting trigger do not move the player');
+	await tv2.close();
+
+	// the controller test page
+	const ct = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	ct.on('pageerror', e => errors.push('controllers.html: ' + e.message));
+	await ct.addInitScript(() => {
+		const buttons = [];
+		for (let i = 0; i < 17; i++) buttons.push({ pressed: i === 0, value: i === 0 ? 1 : 0 });
+		const pad = { index: 0, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', axes: [-0.9, 0.1, 0, 0], buttons: buttons };
+		navigator.getGamepads = function () { return [pad, null, null, null]; };
+	});
+	await ct.goto('http://localhost:' + PORT + '/controllers.html');
+	await sleep(500);
+	await ct.keyboard.press('ArrowLeft');
+	await sleep(200);
+	const txt = await ct.evaluate(() => document.body.innerText);
+	check(/Xbox Wireless Controller/.test(txt) && /Axis 0: -0\.90/.test(txt) && /down ArrowLeft/.test(txt), 'the controller test page shows the controller, its axes and keys');
+	await ct.screenshot({ path: SHOTS + '/gp_testpage.png' });
+	await ct.close();
 	check(errors.length === 0, 'no page errors' + (errors.length ? ' (' + errors[0] + ')' : ''));
 
 	await browser.close();

@@ -79,6 +79,14 @@ test/play.js runs the TV and two phones in headless Chrome and checks joining, m
 
 Any Bluetooth or USB game controller the browser can see (the Gamepad API) can play alongside phones. Up to 4 players total, phones and controllers mixed.
 
+Directions are read four ways, because browsers report sticks differently by controller and device:
+- Left stick on axes 0 and 1 (standard layout). Push past 0.4 to move, 0.55 down to drop. Skipped if those axes rest near -1 or 1 (they are triggers on that controller).
+- D-pad as buttons 13, 14, 15 (standard layout).
+- D-pad as a hat switch: any axis that rests above 1.05 (about 3.29) is decoded into 8 directions, index = round((v + 1) / (2 / 7)), 0 up clockwise to 7 up-left.
+- Arrow keys: some TVs (Fire TV) turn the stick into arrow key presses. Left, Right and Down arrows feed the controller used most recently (ignored when ?keys=1 is on).
+
+controllers.html is a test page that shows each controller's name, layout, live axes, pressed buttons, what the game reads from it, and the last keys the page received.
+
 - Press any button to join. That first press only joins; it doesn't also jump or start the game.
 - Stick or D-pad: move. A (or Y): jump. B, X, RB or RT: blow a bubble. Down + A: drop through a platform. START: start the game from the lobby. A also starts it, the same as JUMP on a phone.
 - Getting hit or bubbled rumbles the controller, if it supports rumble.

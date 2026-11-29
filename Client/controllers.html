@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liberty Laundry - Controller Test</title>
+<style>
+	body {
+		margin: 0;
+		padding: 24px 40px;
+		background: #0b1d27;
+		color: #e8f4fa;
+		font: 20px/1.4 system-ui, sans-serif;
+	}
+	h1 {
+		margin: 0 0 4px;
+		font-size: 34px;
+	}
+	.r {
+		color: #ff5a5a;
+	}
+	.b {
+		color: #6fb6ff;
+	}
+	.note {
+		color: #9ab;
+		margin: 0 0 16px;
+	}
+	.pad {
+		background: #12303f;
+		border-radius: 10px;
+		padding: 14px 20px;
+		margin-bottom: 16px;
+	}
+	.name {
+		font-weight: bold;
+		font-size: 22px;
+	}
+	.axes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 24px;
+		margin: 10px 0;
+	}
+	.axis {
+		width: 220px;
+	}
+	.bar {
+		position: relative;
+		height: 14px;
+		background: #0b1d27;
+		border-radius: 7px;
+	}
+	.fill {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		background: #7ee07e;
+		border-radius: 7px;
+	}
+	.mid {
+		position: absolute;
+		left: 50%;
+		top: 0;
+		bottom: 0;
+		width: 2px;
+		background: #456;
+	}
+	.btn {
+		display: inline-block;
+		min-width: 34px;
+		padding: 2px 6px;
+		margin: 2px;
+		text-align: center;
+		border-radius: 6px;
+		background: #0b1d27;
+		color: #567;
+	}
+	.btn.on {
+		background: #ffe066;
+		color: #000;
+	}
+	.game span {
+		display: inline-block;
+		margin-right: 14px;
+		color: #567;
+	}
+	.game span.on {
+		color: #7ee07e;
+		font-weight: bold;
+	}
+	#keys {
+		color: #cfe;
+	}
+</style>
+</head>
+<body>
+<h1><span class="r">LIBERTY</span> <span class="b">LAUNDRY</span> controller test</h1>
+<p class="note">Pair a controller, then press a button on it (browsers only report a controller after a press). Move the sticks and press buttons to see what this browser reports.</p>
+<div id="none" class="pad">No controllers yet.</div>
+<div id="pads"></div>
+<div class="pad">
+	<div class="name">Keys this page received</div>
+	<div id="keys">none yet</div>
+</div>
+<p id="support" class="note"></p>
+
+<script>
+	(function () {
+		const BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'LS', 'RS', 'Up', 'Down', 'Left', 'Right', 'Home'];
+		const rest = {};
+		const keys = [];
+
+		if (!navigator.getGamepads) {
+			document.getElementById('support').textContent = 'This browser has no gamepad support at all (no Gamepad API).';
+		}
+
+		function pressed(gp, i) {
+			const b = gp.buttons[i];
+			return !!(b && (b.pressed || b.value > 0.5));
+		}
+
+		// the same rules the game uses (see gpDirections in game.js)
+		function directions(gp, r) {
+			const out = { l: 0, r: 0, d: 0 };
+			const ax = gp.axes[0] || 0;
+			const ay = gp.axes[1] || 0;
+			if (Math.abs(r[0] || 0) < 0.6 && Math.abs(r[1] || 0) < 0.6) {
+				if (ax < -0.4) out.l = 1;
+				if (ax > 0.4) out.r = 1;
+				if (ay > 0.55) out.d = 1;
+			}
+			if (pressed(gp, 14)) out.l = 1;
+			if (pressed(gp, 15)) out.r = 1;
+			if (pressed(gp, 13)) out.d = 1;
+			for (let i = 0; i < gp.axes.length; i++) {
+				if (!(Math.abs(r[i] || 0) > 1.05)) continue;
+				const v = gp.axes[i];
+				if (v < -1.05 || v > 1.05) continue;
+				const k = Math.round((v + 1) / (2 / 7));
+				if (k >= 1 && k <= 3) out.r = 1;
+				if (k >= 3 && k <= 5) out.d = 1;
+				if (k >= 5 && k <= 7) out.l = 1;
+			}
+			return out;
+		}
+
+		function render() {
+			const list = navigator.getGamepads ? navigator.getGamepads() : [];
+			let html = '';
+			let count = 0;
+			for (let i = 0; i < list.length; i++) {
+				const gp = list[i];
+				if (!gp || !gp.connected) continue;
+				count++;
+				if (!rest[gp.index]) rest[gp.index] = gp.axes.slice();
+				const r = rest[gp.index];
+				html += '<div class="pad"><div class="name">Controller ' + (gp.index + 1) + ': ' + escapeHtml(gp.id) + '</div>';
+				html += '<div>Layout: ' + (gp.mapping === 'standard' ? 'standard' : '<b style="color:#ff9b7a">not standard (' + escapeHtml(gp.mapping || 'none') + ')</b>')
+					+ ', ' + gp.axes.length + ' axes, ' + gp.buttons.length + ' buttons</div>';
+				html += '<div class="axes">';
+				gp.axes.forEach(function (v, a) {
+					const c = Math.max(-1, Math.min(1, v));
+					const left = c < 0 ? 50 + c * 50 : 50;
+					const width = Math.abs(c) * 50;
+					html += '<div class="axis">Axis ' + a + ': ' + v.toFixed(2)
+						+ (Math.abs(r[a] || 0) > 1.05 ? ' (hat)' : '')
+						+ '<div class="bar"><div class="mid"></div><div class="fill" style="left:' + left + '%;width:' + width + '%"></div></div></div>';
+				});
+				html += '</div><div>Buttons: ';
+				gp.buttons.forEach(function (b, n) {
+					const label = gp.mapping === 'standard' && BUTTONS[n] ? BUTTONS[n] : String(n);
+					html += '<span class="btn' + (pressed(gp, n) ? ' on' : '') + '">' + label + '</span>';
+				});
+				const d = directions(gp, r);
+				const j = pressed(gp, 0) || pressed(gp, 3);
+				const f = pressed(gp, 1) || pressed(gp, 2) || pressed(gp, 5) || pressed(gp, 7);
+				html += '</div><div class="game" style="margin-top:8px">The game reads: '
+					+ '<span class="' + (d.l ? 'on' : '') + '">LEFT</span>'
+					+ '<span class="' + (d.r ? 'on' : '') + '">RIGHT</span>'
+					+ '<span class="' + (d.d ? 'on' : '') + '">DOWN</span>'
+					+ '<span class="' + (j ? 'on' : '') + '">JUMP</span>'
+					+ '<span class="' + (f ? 'on' : '') + '">BUBBLE</span></div></div>';
+			}
+			document.getElementById('pads').innerHTML = html;
+			document.getElementById('none').style.display = count ? 'none' : '';
+			requestAnimationFrame(render);
+		}
+
+		function escapeHtml(t) {
+			return String(t).replace(/[&<>"]/g, function (c) {
+				return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+			});
+		}
+
+		// some TVs turn the stick into arrow keys instead of reporting it as a controller
+		function logKey(e, kind) {
+			keys.unshift(kind + ' ' + e.key + (e.code && e.code !== e.key ? ' (' + e.code + ')' : '') + ' keyCode ' + e.keyCode);
+			keys.length = Math.min(keys.length, 8);
+			document.getElementById('keys').innerHTML = keys.map(escapeHtml).join('<br>');
+			if (e.key.indexOf('Arrow') === 0) e.preventDefault();
+		}
+		window.addEventListener('keydown', function (e) { logKey(e, 'down'); });
+		window.addEventListener('keyup', function (e) { logKey(e, 'up'); });
+
+		requestAnimationFrame(render);
+	})();
+</script>
+</body>
+</html>
