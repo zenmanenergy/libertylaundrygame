@@ -1112,6 +1112,66 @@
 		e.preventDefault();
 	}
 
+	// Fire TV's Silk browser can turn the stick into its own mouse pointer and
+	// A into a click. On Fire TV the game hides that pointer (pointer lock, in
+	// full screen) and reads the pointer's movement as the stick: moving left
+	// means the stick is pushed left. Movement stops arriving when the stick is
+	// let go, so a direction only counts for a short moment after the last move.
+	const FIRE_TV = /\bSilk\b|\bAFT[A-Z0-9]/.test(navigator.userAgent) || new URLSearchParams(location.search).get('firetv') === '1';
+	const CURSOR_HOLD = 140;
+	const cursorPad = { lT: -1e9, rT: -1e9, dT: -1e9, j: 0, lastX: null, lastY: null };
+	function cursorMove(e) {
+		let dx = e.movementX;
+		let dy = e.movementY;
+		if (!document.pointerLockElement || dx === undefined) {
+			// without pointer lock some browsers report no movement, so use the position
+			dx = cursorPad.lastX === null ? 0 : e.clientX - cursorPad.lastX;
+			dy = cursorPad.lastY === null ? 0 : e.clientY - cursorPad.lastY;
+		}
+		cursorPad.lastX = e.clientX;
+		cursorPad.lastY = e.clientY;
+		const now = performance.now();
+		if (Math.abs(dx) >= 1 && Math.abs(dx) >= Math.abs(dy) * 0.5) {
+			if (dx < 0) {
+				cursorPad.lT = now;
+				cursorPad.rT = -1e9;
+			} else {
+				cursorPad.rT = now;
+				cursorPad.lT = -1e9;
+			}
+		}
+		if (dy >= 1 && dy >= Math.abs(dx) * 0.5) cursorPad.dT = now;
+		if (dy <= -1) cursorPad.dT = -1e9;
+	}
+	function cursorInput() {
+		const now = performance.now();
+		return {
+			l: now - cursorPad.lT < CURSOR_HOLD ? 1 : 0,
+			r: now - cursorPad.rT < CURSOR_HOLD ? 1 : 0,
+			d: now - cursorPad.dT < CURSOR_HOLD ? 1 : 0,
+			j: cursorPad.j
+		};
+	}
+	function hidePointer() {
+		const el = document.getElementById('game');
+		if (FIRE_TV && el && el.requestPointerLock && !document.pointerLockElement) {
+			try {
+				const r = el.requestPointerLock();
+				if (r && r.catch) r.catch(function () {});
+			} catch (err) { /* not allowed here, the pointer just stays visible */ }
+		}
+	}
+	if (FIRE_TV) {
+		window.addEventListener('mousemove', cursorMove);
+		window.addEventListener('pointerdown', function (e) {
+			if (e.button === 0) cursorPad.j = 1;
+			hidePointer();
+		});
+		window.addEventListener('pointerup', function () { cursorPad.j = 0; });
+		document.addEventListener('fullscreenchange', hidePointer);
+	}
+	SU.FIRE_TV = FIRE_TV;
+
 	function pollGamepads() {
 		if (!navigator.getGamepads) return;
 		const pads = navigator.getGamepads();
@@ -1141,6 +1201,13 @@
 				inp.r = inp.r || arrowKeys.r;
 				inp.d = inp.d || arrowKeys.d;
 				inp.j = inp.j || arrowKeys.j;
+				if (FIRE_TV) {
+					const c = cursorInput();
+					inp.l = inp.l || c.l;
+					inp.r = inp.r || c.r;
+					inp.d = inp.d || c.d;
+					inp.j = inp.j || c.j;
+				}
 			}
 			const start = gpPressed(gp, 9);
 			// any button at all joins, even ones the game doesn't use, in case
@@ -1859,8 +1926,13 @@
 	// it never forces it again, so Esc always gets you out. F toggles it.
 	let triedFullscreen = false;
 	function enterFullscreen() {
-		if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-			document.documentElement.requestFullscreen().catch(function () {});
+		const el = document.documentElement;
+		if (document.fullscreenElement || document.webkitFullscreenElement) return;
+		if (el.requestFullscreen) {
+			const r = el.requestFullscreen();
+			if (r && r.catch) r.catch(function () {});
+		} else if (el.webkitRequestFullscreen) {
+			el.webkitRequestFullscreen();
 		}
 	}
 	function toggleFullscreen() {
@@ -1872,6 +1944,14 @@
 	}
 	window.addEventListener('keydown', function (e) {
 		SU.audioStart();
+		// on a TV the first press of A (or the stick) may arrive as a key: go full
+		// screen once, like the first click does (TVs pass controllers to the page
+		// more fully in full screen)
+		if (!triedFullscreen && (isAKey(e) || e.key.indexOf('Arrow') === 0)) {
+			triedFullscreen = true;
+			enterFullscreen();
+			if (typeof hidePointer === 'function') hidePointer();
+		}
 		if (e.key === 'Enter') unlock();
 		if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFullscreen();
 		devKey(e, 1);

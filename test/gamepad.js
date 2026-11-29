@@ -198,6 +198,54 @@ function check(ok, msg) {
 	check(ey1 < ey0 - 20, "A as Enter jumps in the game (" + Math.round(ey0) + " -> " + Math.round(ey1) + ")");
 	await tv3.close();
 
+	// Silk style: the stick moves the browser's pointer and A clicks; the game reads those instead
+	const tv5 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	tv5.on('pageerror', e => errors.push(e.message));
+	await tv5.addInitScript(() => {
+		const buttons = [];
+		for (let i = 0; i < 17; i++) buttons.push({ pressed: false, value: 0 });
+		window.fakePad = { index: 0, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: buttons };
+		navigator.getGamepads = function () { return [window.fakePad, null, null, null]; };
+	});
+	await tv5.goto('http://localhost:' + PORT + '/?firetv=1');
+	await sleep(1000);
+	await tv5.evaluate(() => { fakePad.buttons[1].pressed = true; });
+	await sleep(150);
+	await tv5.evaluate(() => { fakePad.buttons[1].pressed = false; });
+	await sleep(200);
+	await tv5.keyboard.press('Enter');
+	await sleep(1800);
+	check(await tv5.evaluate(() => SU.G.mode + ' ' + SU.FIRE_TV) === 'play true', 'Fire TV mode: B joins, A (Enter) starts');
+	await tv5.evaluate(() => { SU.G.players[0].inv = 99; });
+	await tv5.mouse.move(640, 300);
+	await sleep(1200);
+	const m0 = await tv5.evaluate(() => SU.G.players[0].x);
+	for (let i = 0; i < 12; i++) {
+		await tv5.mouse.move(640 + (i + 1) * 15, 300);
+		await sleep(35);
+	}
+	const m1 = await tv5.evaluate(() => SU.G.players[0].x);
+	check(m1 > m0 + 30, 'the pointer moving right moves the player right (' + Math.round(m0) + ' -> ' + Math.round(m1) + ')');
+	await sleep(400);
+	const m2 = await tv5.evaluate(() => SU.G.players[0].x);
+	await sleep(300);
+	const m3 = await tv5.evaluate(() => SU.G.players[0].x);
+	check(Math.abs(m3 - m2) < 2, 'when the pointer stops, the player stops');
+	for (let i = 0; i < 12; i++) {
+		await tv5.mouse.move(820 - (i + 1) * 15, 300);
+		await sleep(35);
+	}
+	const m4 = await tv5.evaluate(() => SU.G.players[0].x);
+	check(m4 < m3 - 30, 'the pointer moving left moves the player left (' + Math.round(m3) + ' -> ' + Math.round(m4) + ')');
+	await sleep(1000);
+	const c0 = await tv5.evaluate(() => SU.G.players[0].y);
+	await tv5.mouse.down();
+	await sleep(250);
+	const c1 = await tv5.evaluate(() => SU.G.players[0].y);
+	await tv5.mouse.up();
+	check(c1 < c0 - 20, 'a click (A in Silk) jumps (' + Math.round(c0) + ' -> ' + Math.round(c1) + ')');
+	await tv5.close();
+
 	// a button the game doesn't use (LB) still joins
 	const tv4 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 	tv4.on('pageerror', e => errors.push(e.message));

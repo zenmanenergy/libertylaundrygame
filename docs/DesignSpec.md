@@ -87,7 +87,11 @@ Directions are read four ways, because browsers report sticks differently by con
 - A as Enter: Fire TV can also turn A into Enter (keyCode 13 or 23). It joins or jumps for the controller used most recently, and in the lobby it starts the game once someone has joined. The TV cannot tell which controller a key came from, so a second controller should join with B.
 - Any button joins, even buttons the game does not use, in case a controller numbers its buttons differently.
 
-Fire TV: the Silk browser takes over the stick (moves its own pointer) and A (clicks), and a page cannot turn that off. Run the game in Amazon's Web App Tester app instead; its WebView passes controllers to the Gamepad API.
+Fire TV (Silk browser): Silk can turn the stick into its own mouse pointer and A into a click. On Fire TV (user agent contains Silk or AFT, or ?firetv=1 for testing) the game:
+- goes full screen on the first click or first A/arrow key, then asks to hide the pointer (pointer lock)
+- reads pointer movement as the stick: moving left, right or down counts as that direction for 140 ms after the last movement (CURSOR_HOLD), so the player stops when the stick is let go
+- treats a click (A in Silk) as jump
+These go to the controller used most recently, like the arrow keys. Without pointer lock the pointer stops at the screen edge, so movement in that direction stops too.
 
 controllers.html is a test page that shows each controller's name, layout, live axes, pressed buttons, what the game reads from it, and the last keys the page received.
 

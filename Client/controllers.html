@@ -100,11 +100,20 @@
 <div id="none" class="pad">No controllers yet.</div>
 <div id="pads"></div>
 <div class="pad">
+	<button id="fs" style="font-size:22px;padding:10px 20px;border-radius:8px;border:0;background:#ffe066">Full screen</button>
+	<span id="fsState" style="margin-left:16px"></span>
+	<div class="note" style="margin-top:8px">Select the button (or press A with the pointer on it), then try the stick again. Some TVs only pass the controller to the page in full screen.</div>
+</div>
+<div class="pad">
+	<div class="name">Pointer this page received</div>
+	<div id="mouse">none yet</div>
+</div>
+<div class="pad">
 	<div class="name">Keys this page received</div>
 	<div id="keys">none yet</div>
 </div>
 <p id="support" class="note"></p>
-<p class="note">Build <span id="build"></span></p>
+<p class="note">Build <span id="build"></span>. Browser: <span id="ua"></span></p>
 
 <script>
 	(function () {
@@ -201,10 +210,49 @@
 			document.getElementById('keys').innerHTML = keys.map(escapeHtml).join('<br>');
 			if (e.key.indexOf('Arrow') === 0) e.preventDefault();
 		}
+		// the pointer: Silk on Fire TV moves its own pointer with the stick
+		const mouse = { moves: 0, x: 0, y: 0, dx: 0, dy: 0, clicks: 0, down: false };
+		function showMouse() {
+			document.getElementById('mouse').textContent = 'moves ' + mouse.moves + ', at ' + mouse.x + ', ' + mouse.y
+				+ ', last step ' + mouse.dx + ', ' + mouse.dy + ', clicks ' + mouse.clicks + (mouse.down ? ' (pressed)' : '')
+				+ (document.pointerLockElement ? ', pointer hidden' : '');
+		}
+		window.addEventListener('mousemove', function (e) {
+			mouse.moves++;
+			mouse.dx = Math.round(e.movementX || 0);
+			mouse.dy = Math.round(e.movementY || 0);
+			mouse.x = Math.round(e.clientX);
+			mouse.y = Math.round(e.clientY);
+			showMouse();
+		});
+		window.addEventListener('pointerdown', function () { mouse.clicks++; mouse.down = true; showMouse(); });
+		window.addEventListener('pointerup', function () { mouse.down = false; showMouse(); });
+
+		function fsState() {
+			document.getElementById('fsState').textContent = (document.fullscreenElement || document.webkitFullscreenElement) ? 'In full screen' : 'Not in full screen';
+		}
+		document.getElementById('fs').addEventListener('click', function () {
+			const el = document.documentElement;
+			if (el.requestFullscreen) {
+				const r = el.requestFullscreen();
+				if (r && r.catch) r.catch(function () {});
+			} else if (el.webkitRequestFullscreen) {
+				el.webkitRequestFullscreen();
+			}
+			try {
+				const r2 = document.body.requestPointerLock && document.body.requestPointerLock();
+				if (r2 && r2.catch) r2.catch(function () {});
+			} catch (err) { /* pointer stays visible */ }
+		});
+		document.addEventListener('fullscreenchange', fsState);
+		document.addEventListener('pointerlockchange', showMouse);
+		fsState();
+
 		window.addEventListener('keydown', function (e) { logKey(e, 'down'); });
 		window.addEventListener('keyup', function (e) { logKey(e, 'up'); });
 
 		document.getElementById('build').textContent = window.BUILD || 'dev';
+		document.getElementById('ua').textContent = navigator.userAgent;
 		requestAnimationFrame(render);
 	})();
 </script>
